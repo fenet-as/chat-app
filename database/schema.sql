@@ -1,0 +1,2 @@
+-- PostgreSQL schema for Java TCP and UDP Chat Application
+-- Tables to define: users, messages, connection_logs
