@@ -6,6 +6,9 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Timestamp;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 
@@ -24,6 +27,87 @@ public class ConnectionLogDAO {
     private static final String INSERT_LOG_SQL =
             "INSERT INTO connection_logs (user_id, ip_address, port, protocol, event) "
                     + "VALUES (?, ?, ?, ?, ?) RETURNING id";
+
+    private static final String SELECT_RECENT_LOGS_SQL =
+            "SELECT l.id, l.user_id, u.username, l.ip_address, l.port, l.protocol, l.event, l.created_at "
+                    + "FROM connection_logs l "
+                    + "INNER JOIN users u ON l.user_id = u.id "
+                    + "ORDER BY l.created_at DESC, l.id DESC "
+                    + "LIMIT ?";
+
+    private static final String SELECT_USER_LOGS_SQL =
+            "SELECT l.id, l.user_id, u.username, l.ip_address, l.port, l.protocol, l.event, l.created_at "
+                    + "FROM connection_logs l "
+                    + "INNER JOIN users u ON l.user_id = u.id "
+                    + "WHERE l.user_id = ? "
+                    + "ORDER BY l.created_at DESC, l.id DESC "
+                    + "LIMIT ?";
+
+    /**
+     * Immutable view of a persisted row in {@code connection_logs}.
+     */
+    public static final class ConnectionLogEntry {
+        private final int id;
+        private final int userId;
+        private final String username;
+        private final String ipAddress;
+        private final int port;
+        private final String protocol;
+        private final String event;
+        private final Timestamp createdAt;
+
+        public ConnectionLogEntry(
+                int id,
+                int userId,
+                String username,
+                String ipAddress,
+                int port,
+                String protocol,
+                String event,
+                Timestamp createdAt
+        ) {
+            this.id = id;
+            this.userId = userId;
+            this.username = username;
+            this.ipAddress = ipAddress;
+            this.port = port;
+            this.protocol = protocol;
+            this.event = event;
+            this.createdAt = createdAt;
+        }
+
+        public int getId() {
+            return id;
+        }
+
+        public int getUserId() {
+            return userId;
+        }
+
+        public String getUsername() {
+            return username;
+        }
+
+        public String getIpAddress() {
+            return ipAddress;
+        }
+
+        public int getPort() {
+            return port;
+        }
+
+        public String getProtocol() {
+            return protocol;
+        }
+
+        public String getEvent() {
+            return event;
+        }
+
+        public Timestamp getCreatedAt() {
+            return createdAt;
+        }
+    }
 
     private final DatabaseConnection dbConnection;
 
@@ -100,6 +184,63 @@ public class ConnectionLogDAO {
                 return rs.getInt("id");
             }
         }
+    }
+
+    /**
+     * Retrieves the most recent {@code limit} connection logs across all users (newest first).
+     */
+    public List<ConnectionLogEntry> getRecentLogs(int limit) throws SQLException {
+        if (limit <= 0) {
+            throw new IllegalArgumentException("Log limit must be positive.");
+        }
+        List<ConnectionLogEntry> entries = new ArrayList<>();
+        try (Connection conn = dbConnection.openConnection();
+             PreparedStatement stmt = conn.prepareStatement(SELECT_RECENT_LOGS_SQL)) {
+            stmt.setInt(1, limit);
+            try (ResultSet rs = stmt.executeQuery()) {
+                while (rs.next()) {
+                    entries.add(mapEntry(rs));
+                }
+            }
+        }
+        return entries;
+    }
+
+    /**
+     * Retrieves the most recent {@code limit} connection logs for a specific user (newest first).
+     */
+    public List<ConnectionLogEntry> getLogsForUser(int userId, int limit) throws SQLException {
+        if (userId <= 0) {
+            throw new IllegalArgumentException("User ID must be positive.");
+        }
+        if (limit <= 0) {
+            throw new IllegalArgumentException("Log limit must be positive.");
+        }
+        List<ConnectionLogEntry> entries = new ArrayList<>();
+        try (Connection conn = dbConnection.openConnection();
+             PreparedStatement stmt = conn.prepareStatement(SELECT_USER_LOGS_SQL)) {
+            stmt.setInt(1, userId);
+            stmt.setInt(2, limit);
+            try (ResultSet rs = stmt.executeQuery()) {
+                while (rs.next()) {
+                    entries.add(mapEntry(rs));
+                }
+            }
+        }
+        return entries;
+    }
+
+    private static ConnectionLogEntry mapEntry(ResultSet rs) throws SQLException {
+        return new ConnectionLogEntry(
+                rs.getInt("id"),
+                rs.getInt("user_id"),
+                rs.getString("username"),
+                rs.getString("ip_address"),
+                rs.getInt("port"),
+                rs.getString("protocol"),
+                rs.getString("event"),
+                rs.getTimestamp("created_at")
+        );
     }
 
     static String normalizeEvent(String event) {
