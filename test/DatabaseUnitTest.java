@@ -2,6 +2,9 @@ package test;
 
 import database.DatabaseConfig;
 import database.DatabaseConnection;
+import database.PasswordUtil;
+import database.UserDAO;
+import model.Client;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -23,6 +26,10 @@ public class DatabaseUnitTest {
         testConfigFailsWhenPasswordMissing();
         testConnectionFailureOnUnreachablePort();
         testConnectionFailsWithInvalidCredentialsIfPostgresReachable();
+        testBCryptHashingAndVerification();
+        testPasswordValidationRejectsInvalidInputs();
+        testUsernameValidationRules();
+        testAuthenticateReturnsNullOnEmptyCredentialsWithoutDbCall();
 
         System.out.println("ALL DATABASE UNIT TESTS PASSED!");
     }
@@ -102,6 +109,58 @@ public class DatabaseUnitTest {
         } catch (SQLException expected) {
             assertTrue(expected.getMessage() != null && !expected.getMessage().isEmpty(),
                     "Invalid credentials or offline DB throws SQLException");
+        }
+    }
+
+    private static void testBCryptHashingAndVerification() {
+        String hash1 = PasswordUtil.hashPassword("secret123");
+        String hash2 = PasswordUtil.hashPassword("secret123");
+
+        assertTrue(PasswordUtil.isBCryptHash(hash1), "Hash uses BCrypt modular format");
+        assertTrue(!hash1.equals("secret123"), "Hash does not equal plain text");
+        assertTrue(!hash1.equals(hash2), "Each BCrypt hash uses a unique random salt");
+        assertTrue(PasswordUtil.verifyPassword("secret123", hash1), "Correct password verifies");
+        assertTrue(!PasswordUtil.verifyPassword("wrong_pass", hash1), "Wrong password rejected");
+        assertTrue(!PasswordUtil.verifyPassword(null, hash1), "Null password rejected");
+        assertTrue(!PasswordUtil.verifyPassword("secret123", "not-a-bcrypt-hash"), "Malformed hash rejected safely");
+    }
+
+    private static void testPasswordValidationRejectsInvalidInputs() {
+        assertThrowsIllegalArg(() -> PasswordUtil.hashPassword(null), "Null password");
+        assertThrowsIllegalArg(() -> PasswordUtil.hashPassword("   "), "Blank password");
+        assertThrowsIllegalArg(() -> PasswordUtil.hashPassword("123"), "Too-short password");
+        assertThrowsIllegalArg(() -> PasswordUtil.hashPassword("a".repeat(73)), "Password > 72 bytes");
+    }
+
+    private static void testUsernameValidationRules() {
+        assertEq("alice_01", UserDAO.validateUsername("  alice_01  "), "Trimmed valid username");
+        assertThrowsIllegalArg(() -> UserDAO.validateUsername(null), "Null username");
+        assertThrowsIllegalArg(() -> UserDAO.validateUsername("ab"), "Too-short username");
+        assertThrowsIllegalArg(() -> UserDAO.validateUsername("a".repeat(31)), "Too-long username");
+        assertThrowsIllegalArg(() -> UserDAO.validateUsername("bad|name"), "Pipe character in username");
+        assertThrowsIllegalArg(() -> UserDAO.validateUsername("bad name"), "Space in username");
+    }
+
+    private static void testAuthenticateReturnsNullOnEmptyCredentialsWithoutDbCall() throws SQLException {
+        DatabaseConnection unreachable = new DatabaseConnection(
+                DatabaseConfig.of("jdbc:postgresql://127.0.0.1:59999/chat_app", "u", "p", 1)
+        );
+        UserDAO dao = new UserDAO(unreachable);
+
+        Client emptyUser = dao.authenticateUser("", "secret123");
+        Client emptyPass = dao.authenticateUser("alice", "");
+        Client nullUser = dao.authenticateUser(null, "secret123");
+
+        assertTrue(emptyUser == null && emptyPass == null && nullUser == null,
+                "Empty credentials short-circuit to null");
+    }
+
+    private static void assertThrowsIllegalArg(Runnable action, String label) {
+        try {
+            action.run();
+            throw new AssertionError("Expected IllegalArgumentException for: " + label);
+        } catch (IllegalArgumentException expected) {
+            // Expected
         }
     }
 

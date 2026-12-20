@@ -27,6 +27,12 @@ public class UserDAO {
     private static final String EXISTS_BY_USERNAME_SQL =
             "SELECT 1 FROM users WHERE LOWER(username) = LOWER(?)";
 
+    private static final String FIND_FOR_AUTH_SQL =
+            "SELECT id, username, password_hash FROM users WHERE LOWER(username) = LOWER(?)";
+
+    private static final String FIND_ID_BY_USERNAME_SQL =
+            "SELECT id FROM users WHERE LOWER(username) = LOWER(?)";
+
     private final DatabaseConnection dbConnection;
 
     public UserDAO() {
@@ -114,6 +120,81 @@ public class UserDAO {
                 );
             }
             throw e;
+        }
+    }
+
+    /**
+     * Authenticates an existing user by verifying the plain-text password against
+     * the stored BCrypt hash.
+     *
+     * @return a populated {@link Client} if credentials are valid, or {@code null} if
+     *         credentials are empty, the user does not exist, or the password is wrong.
+     * @throws SQLException if a database connectivity or query error occurs.
+     */
+    public Client authenticateUser(String username, String password) throws SQLException {
+        return authenticateUser(username, password, null, 0, null);
+    }
+
+    /**
+     * Authenticates an existing user and attaches endpoint metadata to the returned {@link Client}.
+     */
+    public Client authenticateUser(
+            String username,
+            String password,
+            String ipAddress,
+            int port,
+            String protocol
+    ) throws SQLException {
+        if (username == null || username.trim().isEmpty() || password == null || password.isEmpty()) {
+            return null;
+        }
+        String cleanUsername = username.trim();
+
+        try (Connection conn = dbConnection.openConnection();
+             PreparedStatement stmt = conn.prepareStatement(FIND_FOR_AUTH_SQL)) {
+            stmt.setString(1, cleanUsername);
+
+            try (ResultSet rs = stmt.executeQuery()) {
+                if (!rs.next()) {
+                    return null;
+                }
+                int userId = rs.getInt("id");
+                String storedUsername = rs.getString("username");
+                String storedHash = rs.getString("password_hash");
+
+                if (!PasswordUtil.verifyPassword(password, storedHash)) {
+                    return null;
+                }
+                return new Client(userId, storedUsername, ipAddress, port, protocol);
+            }
+        }
+    }
+
+    /**
+     * Checks whether a username is already registered (case-insensitive).
+     */
+    public boolean usernameExists(String username) throws SQLException {
+        if (username == null || username.trim().isEmpty()) {
+            return false;
+        }
+        try (Connection conn = dbConnection.openConnection()) {
+            return usernameExists(conn, username.trim());
+        }
+    }
+
+    /**
+     * Looks up a user's database ID by username (case-insensitive), or returns {@code -1} if absent.
+     */
+    public int findUserId(String username) throws SQLException {
+        if (username == null || username.trim().isEmpty()) {
+            return -1;
+        }
+        try (Connection conn = dbConnection.openConnection();
+             PreparedStatement stmt = conn.prepareStatement(FIND_ID_BY_USERNAME_SQL)) {
+            stmt.setString(1, username.trim());
+            try (ResultSet rs = stmt.executeQuery()) {
+                return rs.next() ? rs.getInt("id") : -1;
+            }
         }
     }
 
