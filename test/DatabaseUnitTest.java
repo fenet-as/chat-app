@@ -2,8 +2,10 @@ package test;
 
 import database.DatabaseConfig;
 import database.DatabaseConnection;
+import database.MessageDAO;
 import database.PasswordUtil;
 import database.UserDAO;
+import model.ChatMessage;
 import model.Client;
 
 import java.nio.charset.StandardCharsets;
@@ -30,6 +32,7 @@ public class DatabaseUnitTest {
         testPasswordValidationRejectsInvalidInputs();
         testUsernameValidationRules();
         testAuthenticateReturnsNullOnEmptyCredentialsWithoutDbCall();
+        testMessageDaoValidationRules();
 
         System.out.println("ALL DATABASE UNIT TESTS PASSED!");
     }
@@ -153,6 +156,45 @@ public class DatabaseUnitTest {
 
         assertTrue(emptyUser == null && emptyPass == null && nullUser == null,
                 "Empty credentials short-circuit to null");
+    }
+
+    private static void testMessageDaoValidationRules() {
+        DatabaseConnection unreachable = new DatabaseConnection(
+                DatabaseConfig.of("jdbc:postgresql://127.0.0.1:59999/chat_app", "u", "p", 1)
+        );
+        MessageDAO dao = new MessageDAO(unreachable);
+
+        assertThrowsIllegalArg(() -> {
+            try {
+                dao.saveMessage(0, "Hello");
+            } catch (SQLException e) {
+                throw new AssertionError("Unexpected SQLException before validation: " + e.getMessage());
+            }
+        }, "Non-positive senderId");
+
+        assertThrowsIllegalArg(() -> {
+            try {
+                dao.saveMessage(1, "   ");
+            } catch (SQLException e) {
+                throw new AssertionError("Unexpected SQLException before validation: " + e.getMessage());
+            }
+        }, "Blank message content");
+
+        assertThrowsIllegalArg(() -> {
+            try {
+                dao.saveMessage((ChatMessage) null);
+            } catch (SQLException e) {
+                throw new AssertionError("Unexpected SQLException before validation: " + e.getMessage());
+            }
+        }, "Null ChatMessage");
+
+        assertThrowsIllegalArg(() -> {
+            try {
+                dao.getMessageHistory(0);
+            } catch (SQLException e) {
+                throw new AssertionError("Unexpected SQLException before validation: " + e.getMessage());
+            }
+        }, "Non-positive history limit");
     }
 
     private static void assertThrowsIllegalArg(Runnable action, String label) {
