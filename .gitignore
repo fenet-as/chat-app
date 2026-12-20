@@ -29,6 +29,8 @@ target/
 # Logs and environment
 *.log
 .env
+.env.*
+!.env.example
 
 # OS generated files
 .DS_Store
