@@ -103,3 +103,30 @@ Records client connection and disconnection audit events across TCP and UDP.
    \dt
    ```
    You should see `users`, `messages`, and `connection_logs`.
+
+---
+
+## 5. JDBC Configuration (`DatabaseConfig` & `DatabaseConnection`)
+
+### 5.1 Required Dependency
+- PostgreSQL JDBC Driver: `lib/postgresql-42.7.3.jar`
+
+### 5.2 Environment Configuration
+Copy `.env.example` to `.env` in the repository root (`.env` is gitignored) or set OS environment variables:
+
+| Variable | Default | Description |
+| --- | --- | --- |
+| `DB_HOST` | `localhost` | PostgreSQL server hostname or IP |
+| `DB_PORT` | `5432` | PostgreSQL server port |
+| `DB_NAME` | `chat_app` | Target database name |
+| `DB_USER` | `postgres` | PostgreSQL login username |
+| `DB_PASSWORD` | *(required)* | PostgreSQL password (no default; never hardcoded) |
+| `DB_URL` | *(optional)* | Full JDBC URL override (`jdbc:postgresql://...`) |
+
+OS environment variables take precedence over `.env`. If `DB_PASSWORD` is missing from both, `DatabaseConnection.getConnection()` throws a descriptive `SQLException`.
+
+### 5.3 Connection Lifecycle & Error Handling
+- `DatabaseConnection` verifies `org.postgresql.Driver` on class load.
+- Each DAO operation obtains a short-lived `Connection` via `openConnection()` and closes it automatically with try-with-resources.
+- Connection and login timeouts default to 5 seconds so unreachable hosts fail fast instead of blocking server threads.
+
