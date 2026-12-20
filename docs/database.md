@@ -130,3 +130,34 @@ OS environment variables take precedence over `.env`. If `DB_PASSWORD` is missin
 - Each DAO operation obtains a short-lived `Connection` via `openConnection()` and closes it automatically with try-with-resources.
 - Connection and login timeouts default to 5 seconds so unreachable hosts fail fast instead of blocking server threads.
 
+---
+
+## 6. DAO Classes and Workflows
+
+### 6.1 `PasswordUtil` & `UserDAO` (Authentication Workflow)
+1. **Registration (`registerUser`)**:
+   - Validates username (`3–30` chars, `[a-zA-Z0-9_.-]+`) and password (`4` chars min, max `72` UTF-8 bytes).
+   - Hashes the password with `BCrypt.hashpw(password, BCrypt.gensalt(10))`.
+   - Checks case-insensitive uniqueness and inserts into `users` via `PreparedStatement`.
+   - Throws `DuplicateUsernameException` (a `SQLException` subclass with SQLState `23505`) if the username already exists.
+   - Returns a `model.Client` populated with the generated `userId` and stored `username`.
+2. **Login (`authenticateUser`)**:
+   - Returns `null` immediately on empty/null credentials.
+   - Queries `users` by `LOWER(username) = LOWER(?)`.
+   - Verifies the plain-text password against `password_hash` via `PasswordUtil.verifyPassword(...)`.
+   - Returns a `model.Client` on match, or `null` if unknown username or wrong password.
+
+### 6.2 `MessageDAO` (Message Persistence Workflow)
+- **`saveMessage(int senderId, String content)` / `saveMessage(ChatMessage)`**:
+  - Inserts `(sender_id, content)` into `messages` and joins `users` in a single CTE query (`WITH inserted AS (...) SELECT ...`) to return a complete `model.ChatMessage` (`messageId`, `senderId`, `senderName`, `content`, `timestamp`).
+- **`getMessageHistory()` / `getMessageHistory(int limit)`**:
+  - Fetches the latest `limit` messages (default `50`) via an inner `ORDER BY m.created_at DESC, m.id DESC LIMIT ?` subquery, then re-orders them chronologically (`ORDER BY created_at ASC, id ASC`) so clients replay history in natural conversation order.
+
+### 6.3 `ConnectionLogDAO` (Connection Logging Workflow)
+- **`saveConnectionLog(Client client, String event)`** / **`saveConnectionLog(int userId, String ipAddress, int port, String protocol, String event)`** / **`saveConnectionLog(int userId, String ipAddress, int port, String event)`**:
+  - Validates `userId > 0`, non-empty `ipAddress`, `port` in `1..65535`, `protocol` in `{TCP, UDP, UNKNOWN}`, and `event` in `{CONNECT, DISCONNECT}`.
+  - Persists the audit row into `connection_logs` and returns the generated log ID.
+- **`getRecentLogs(int limit)`** & **`getLogsForUser(int userId, int limit)`**:
+  - Retrieves recent audit entries (`ConnectionLogEntry`) joined with `users.username`.
+
+

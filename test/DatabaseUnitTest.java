@@ -1,5 +1,6 @@
 package test;
 
+import database.ConnectionLogDAO;
 import database.DatabaseConfig;
 import database.DatabaseConnection;
 import database.MessageDAO;
@@ -33,6 +34,7 @@ public class DatabaseUnitTest {
         testUsernameValidationRules();
         testAuthenticateReturnsNullOnEmptyCredentialsWithoutDbCall();
         testMessageDaoValidationRules();
+        testConnectionLogDaoValidationRules();
 
         System.out.println("ALL DATABASE UNIT TESTS PASSED!");
     }
@@ -195,6 +197,61 @@ public class DatabaseUnitTest {
                 throw new AssertionError("Unexpected SQLException before validation: " + e.getMessage());
             }
         }, "Non-positive history limit");
+    }
+
+    private static void testConnectionLogDaoValidationRules() {
+        DatabaseConnection unreachable = new DatabaseConnection(
+                DatabaseConfig.of("jdbc:postgresql://127.0.0.1:59999/chat_app", "u", "p", 1)
+        );
+        ConnectionLogDAO dao = new ConnectionLogDAO(unreachable);
+
+        assertThrowsIllegalArg(() -> {
+            try {
+                dao.saveConnectionLog((Client) null, ConnectionLogDAO.EVENT_CONNECT);
+            } catch (SQLException e) {
+                throw new AssertionError("Unexpected SQLException before validation: " + e.getMessage());
+            }
+        }, "Null Client");
+
+        assertThrowsIllegalArg(() -> {
+            try {
+                dao.saveConnectionLog(0, "127.0.0.1", 5000, "TCP", "CONNECT");
+            } catch (SQLException e) {
+                throw new AssertionError("Unexpected SQLException before validation: " + e.getMessage());
+            }
+        }, "Non-positive userId");
+
+        assertThrowsIllegalArg(() -> {
+            try {
+                dao.saveConnectionLog(1, "   ", 5000, "TCP", "CONNECT");
+            } catch (SQLException e) {
+                throw new AssertionError("Unexpected SQLException before validation: " + e.getMessage());
+            }
+        }, "Empty IP address");
+
+        assertThrowsIllegalArg(() -> {
+            try {
+                dao.saveConnectionLog(1, "127.0.0.1", 70000, "TCP", "CONNECT");
+            } catch (SQLException e) {
+                throw new AssertionError("Unexpected SQLException before validation: " + e.getMessage());
+            }
+        }, "Out-of-range port");
+
+        assertThrowsIllegalArg(() -> {
+            try {
+                dao.saveConnectionLog(1, "127.0.0.1", 5000, "HTTP", "CONNECT");
+            } catch (SQLException e) {
+                throw new AssertionError("Unexpected SQLException before validation: " + e.getMessage());
+            }
+        }, "Unsupported protocol");
+
+        assertThrowsIllegalArg(() -> {
+            try {
+                dao.saveConnectionLog(1, "127.0.0.1", 5000, "TCP", "PING");
+            } catch (SQLException e) {
+                throw new AssertionError("Unexpected SQLException before validation: " + e.getMessage());
+            }
+        }, "Unsupported connection event");
     }
 
     private static void assertThrowsIllegalArg(Runnable action, String label) {
