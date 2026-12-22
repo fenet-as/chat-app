@@ -1,5 +1,6 @@
 package server;
 
+import common.MessageParser;
 import model.Client;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
@@ -53,13 +54,18 @@ public class ClientManager {
     }
 
     public String buildUserListPayload() {
-        StringJoiner joiner = new StringJoiner(",");
+        List<String> usernames = new ArrayList<>();
         for (Client c : activeClients.values()) {
             if (c.getUsername() != null && !c.getUsername().isBlank()) {
-                joiner.add(c.getUsername());
+                usernames.add(c.getUsername());
             }
         }
-        return "USER_LIST|" + joiner;
+        Collections.sort(usernames);
+        return MessageParser.serialize(MessageParser.userList(usernames));
+    }
+
+    public int getClientCount() {
+        return activeClients.size();
     }
 
     private void notifyListener() {

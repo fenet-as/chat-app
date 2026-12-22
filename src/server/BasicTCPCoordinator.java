@@ -191,7 +191,7 @@ public class BasicTCPCoordinator implements ServerCoordinator {
             removedAuthenticated = activeClients.remove(normalizeKey(username), connection);
         }
 
-        onLog("TCP client disconnected (" + describeClient(info) + "): " + reason);
+        onLog(info.getProtocol() + " client disconnected (" + describeClient(info) + "): " + reason);
 
         if (removedAuthenticated) {
             broadcastUserList();

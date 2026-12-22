@@ -79,24 +79,36 @@ public class ServerDashboard extends JFrame {
         add(splitPane, BorderLayout.CENTER);
 
         startTcpBtn.addActionListener(e -> {
-            if (onStartTcp != null) onStartTcp.run();
-            setTcpRunning(true);
-            appendLog("TCP server started on port 5000.");
+            if (onStartTcp != null) {
+                onStartTcp.run();
+            } else {
+                setTcpRunning(true);
+                appendLog("TCP server started on port 5000.");
+            }
         });
         stopTcpBtn.addActionListener(e -> {
-            if (onStopTcp != null) onStopTcp.run();
-            setTcpRunning(false);
-            appendLog("TCP server stopped.");
+            if (onStopTcp != null) {
+                onStopTcp.run();
+            } else {
+                setTcpRunning(false);
+                appendLog("TCP server stopped.");
+            }
         });
         startUdpBtn.addActionListener(e -> {
-            if (onStartUdp != null) onStartUdp.run();
-            setUdpRunning(true);
-            appendLog("UDP server started on port 5001.");
+            if (onStartUdp != null) {
+                onStartUdp.run();
+            } else {
+                setUdpRunning(true);
+                appendLog("UDP server started on port 5001.");
+            }
         });
         stopUdpBtn.addActionListener(e -> {
-            if (onStopUdp != null) onStopUdp.run();
-            setUdpRunning(false);
-            appendLog("UDP server stopped.");
+            if (onStopUdp != null) {
+                onStopUdp.run();
+            } else {
+                setUdpRunning(false);
+                appendLog("UDP server stopped.");
+            }
         });
 
         clientManager.setOnClientListChanged(this::updateClientTable);
@@ -112,7 +124,7 @@ public class ServerDashboard extends JFrame {
         this.onStopUdp = onStop;
     }
 
-    private void setTcpRunning(boolean running) {
+    public void setTcpRunning(boolean running) {
         SwingUtilities.invokeLater(() -> {
             tcpStatusLabel.setText("TCP (5000): " + (running ? "RUNNING" : "STOPPED"));
             tcpStatusLabel.setForeground(running ? new Color(0, 140, 0) : Color.RED);
@@ -121,7 +133,7 @@ public class ServerDashboard extends JFrame {
         });
     }
 
-    private void setUdpRunning(boolean running) {
+    public void setUdpRunning(boolean running) {
         SwingUtilities.invokeLater(() -> {
             udpStatusLabel.setText("UDP (5001): " + (running ? "RUNNING" : "STOPPED"));
             udpStatusLabel.setForeground(running ? new Color(0, 140, 0) : Color.RED);

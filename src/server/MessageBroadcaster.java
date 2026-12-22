@@ -1,5 +1,8 @@
 package server;
 
+import common.MessageParser;
+import model.ProtocolMessage;
+
 import java.util.function.Consumer;
 
 public class MessageBroadcaster {
@@ -22,6 +25,13 @@ public class MessageBroadcaster {
 
     public void setLogHandler(Consumer<String> logHandler) {
         this.logHandler = logHandler;
+    }
+
+    public void broadcastToAll(ProtocolMessage message) {
+        if (message == null) {
+            return;
+        }
+        broadcastToAll(MessageParser.serialize(message));
     }
 
     public void broadcastToAll(String formattedMessage) {

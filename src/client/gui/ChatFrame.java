@@ -117,6 +117,7 @@ public class ChatFrame extends JFrame {
                 initialMessages.clear();
             }
         }
+        updateSendAvailability();
 
         // Wire UI actions
         sendButton.addActionListener(e -> sendChatMessage());
@@ -195,6 +196,7 @@ public class ChatFrame extends JFrame {
                         onlineUsersModel.addElement(user);
                     }
                 }
+                updateSendAvailability();
                 break;
 
             case SYSTEM:
@@ -209,6 +211,10 @@ public class ChatFrame extends JFrame {
     }
 
     private void sendChatMessage() {
+        if (onlineUsersModel.getSize() < 2) {
+            appendLine("*** Cannot send message: waiting for other clients to connect. ***");
+            return;
+        }
         String text = messageInputField.getText().trim();
         if (text.isEmpty()) {
             return;
@@ -222,6 +228,12 @@ public class ChatFrame extends JFrame {
         } catch (IOException ex) {
             JOptionPane.showMessageDialog(this, "Could not send message: " + ex.getMessage(), "Send Error", JOptionPane.ERROR_MESSAGE);
         }
+    }
+
+    private void updateSendAvailability() {
+        boolean canSend = onlineUsersModel.getSize() >= 2;
+        sendButton.setEnabled(canSend);
+        sendButton.setToolTipText(canSend ? "Send message" : "At least 2 connected users required to chat");
     }
 
     private void handleDisconnect() {

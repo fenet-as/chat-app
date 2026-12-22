@@ -2,6 +2,7 @@
 package server;
 
 import common.MessageParser;
+import common.MessageType;
 import model.Client;
 import model.ProtocolMessage;
 
@@ -128,10 +129,38 @@ public class UDPServer {
                         StandardCharsets.UTF_8
                 );
 
+                if (raw.trim().isEmpty()) {
+                    continue;
+                }
+
                 Endpoint endpoint = new Endpoint(
                         packet.getAddress(),
                         packet.getPort()
                 );
+
+                ProtocolMessage message;
+                try {
+                    message = MessageParser.parse(raw);
+                } catch (IllegalArgumentException e) {
+                    coordinator.onLog(
+                            "Malformed UDP message from "
+                                    + endpoint + ": " + e.getMessage()
+                    );
+                    sendRaw(
+                            packet.getAddress(),
+                            packet.getPort(),
+                            MessageParser.system("Invalid message format.")
+                    );
+                    continue;
+                }
+
+                if (message.getType() == MessageType.DISCONNECT) {
+                    UDPClientConnection existing = clients.get(endpoint);
+                    if (existing != null) {
+                        existing.close();
+                    }
+                    continue;
+                }
 
                 UDPClientConnection connection =
                         clients.computeIfAbsent(
@@ -144,19 +173,7 @@ public class UDPServer {
                         );
 
                 connection.touch();
-
-                try {
-                    ProtocolMessage message = MessageParser.parse(raw);
-                    coordinator.handleMessage(connection, message);
-                } catch (IllegalArgumentException e) {
-                    coordinator.onLog(
-                            "Malformed UDP message from "
-                                    + endpoint + ": " + e.getMessage()
-                    );
-                    connection.send(
-                            MessageParser.system("Invalid message format.")
-                    );
-                }
+                coordinator.handleMessage(connection, message);
 
             } catch (SocketException e) {
                 if (running.get()) {
@@ -176,6 +193,20 @@ public class UDPServer {
     }
 
     /**
+     * Broadcasts a protocol message to all active UDP clients.
+     */
+    public void broadcast(ProtocolMessage message) {
+        if (!running.get() || message == null) {
+            return;
+        }
+        for (UDPClientConnection connection : clients.values()) {
+            if (connection.isActive()) {
+                connection.send(message);
+            }
+        }
+    }
+
+    /**
      * Sends a protocol message to one UDP endpoint.
      */
     private void sendTo(
@@ -187,24 +218,35 @@ public class UDPServer {
         }
 
         try {
-            byte[] data = MessageParser.serialize(message)
-                    .getBytes(StandardCharsets.UTF_8);
-
-            DatagramPacket packet = new DatagramPacket(
-                    data,
-                    data.length,
-                    connection.address,
-                    connection.port
-            );
-
-            socket.send(packet);
-
+            sendRaw(connection.address, connection.port, message);
         } catch (IOException e) {
             coordinator.onLog(
                     "UDP send failed: " + e.getMessage()
             );
             connection.close();
         }
+    }
+
+    private void sendRaw(
+            InetAddress address,
+            int port,
+            ProtocolMessage message
+    ) throws IOException {
+        DatagramSocket currentSocket = socket;
+        if (currentSocket == null || currentSocket.isClosed()) {
+            return;
+        }
+        byte[] data = MessageParser.serialize(message)
+                .getBytes(StandardCharsets.UTF_8);
+
+        DatagramPacket packet = new DatagramPacket(
+                data,
+                data.length,
+                address,
+                port
+        );
+
+        currentSocket.send(packet);
     }
 
     /**
